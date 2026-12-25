@@ -131,7 +131,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			start: function (controller) {
 				onloadprogress(reader, controller).then(function () {
 					controller.close();
-				});
+				}, err => controller.error(err));
 			},
 		}), { headers: response.headers });
 	}
@@ -142,15 +142,7 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		const request = file === 'index.wasm' ? fetch('engine.bin').then(response => {
-            if (!response.ok) throw new Error('引擎文件下载失败，请刷新页面。');
-            if (typeof DecompressionStream === 'undefined') {
-                throw new Error('浏览器不支持流式解压，请升级浏览器后重试。');
-            }
-            const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-            return new Response(stream, {headers: {'Content-Type': 'application/wasm'}});
-        }) : fetch(file);
-        return request.then(function (response) {
+		return gameFiles(file).then(function (response) {
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}
@@ -548,11 +540,11 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 					onSuccess(result['instance'], result['module']);
 				}
 				if (typeof (WebAssembly.instantiateStreaming) !== 'undefined') {
-					WebAssembly.instantiateStreaming(Promise.resolve(r), imports).then(done);
+					WebAssembly.instantiateStreaming(Promise.resolve(r), imports).then(done).catch(loadFailed);
 				} else {
 					r.arrayBuffer().then(function (buffer) {
-						WebAssembly.instantiate(buffer, imports).then(done);
-					});
+						return WebAssembly.instantiate(buffer, imports).then(done);
+					}).catch(loadFailed);
 				}
 				r = null;
 				return {};
@@ -723,10 +715,10 @@ const Engine = (function () {
 					// Make sure to test that when refactoring.
 					return new Promise(function (resolve, reject) {
 						promise.then(function (response) {
-							const cloned = new Response(response.clone().body, { 'headers': [['content-type', 'application/wasm']] });
-							Godot(me.config.getModuleConfig(loadPath, cloned)).then(function (module) {
+							const cloned = new Response(me.config.unloadAfterInit ? response.body : response.clone().body, { 'headers': [['content-type', 'application/wasm']] });
+							return Godot(me.config.getModuleConfig(loadPath, cloned)).then(function (module) {
 								const paths = me.config.persistentPaths;
-								module['initFS'](paths).then(function (err) {
+								return module['initFS'](paths).then(function (err) {
 									me.rtenv = module;
 									if (me.config.unloadAfterInit) {
 										Engine.unload();
@@ -734,7 +726,7 @@ const Engine = (function () {
 									resolve();
 								});
 							});
-						});
+						}).catch(reject);
 					});
 				}
 				preloader.setProgressFunc(this.config.onProgress);

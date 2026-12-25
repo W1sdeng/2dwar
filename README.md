@@ -16,7 +16,7 @@
 
     python -m http.server 8000 --bind 127.0.0.1 --directory docs
 
-engine.bin 是 gzip 压缩后的 WebAssembly 引擎，由加载器在浏览器内解压。请按原始字节提供该文件，保留全部文件名和相对路径。
+浏览器会同时请求游戏数据、引擎与启动脚本。默认使用 Brotli 压缩的 core.bin。浏览器缺少原生解压支持时会加载本地解压器。若下载异常，可用[兼容模式](https://w1sdeng.github.io/2dwar/?compat=1)改用 gzip 压缩的 engine.bin。两份引擎解压后内容相同。请保留文件名和相对路径。
 
 ## 许可
 
